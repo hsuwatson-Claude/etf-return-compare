@@ -7,7 +7,7 @@
 比較 00735、00875、00935、00947、00981A 和 0050 的還原報酬（把配息算回去的報酬）。
 畫面、數字、配色都和原本的 Claude 分享頁一樣。
 
-網址：**還沒上線**（上線後填在這裡）
+**網址：https://etf-return-compare.streamlit.app/** （2026-12-24 上線）
 
 ## 比原本多了什麼
 
@@ -26,7 +26,7 @@
 | `data/*.csv` | 備用資料。抓不到最新資料時才會用 |
 | `啟動_本機預覽.bat` | 在自己電腦上先看，網址是 http://localhost:8507 |
 
-## 怎麼上線（只做一次）
+## 怎麼上線的（已經做完，留著備查）
 
 做法和 twstock-dashboard 一樣：程式放 GitHub，網頁跑在 Streamlit Community Cloud（免費的網頁主機）。
 
@@ -35,9 +35,12 @@
 3. 到 App 的 **Settings → Sharing**，確認是「公開，任何人都能看」。
 4. 用無痕視窗打開網址。看得到走勢圖，就是真的公開了。
 
-**為什麼 repo 要公開？** 免費版一次只能有一個私人 App，twstock-dashboard 已經用掉了。
-這個資料夾只有公開的股價和程式，沒有密碼、沒有個人持股。
-⚠ 不要為了騰出名額，把 twstock-dashboard 改成公開，那裡有個人的持股和損益。
+repo 是公開的：https://github.com/hsuwatson-Claude/etf-return-compare
+裡面只有公開的股價和程式。**不要把密碼或個人持股放進這個資料夾。**
+
+## 改了程式之後
+
+在這個資料夾 `git commit`，再 `git push`。Streamlit 會自動換成新版，等一兩分鐘就好。
 
 ## 要知道的事
 
