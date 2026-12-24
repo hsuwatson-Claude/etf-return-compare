@@ -1,0 +1,514 @@
+<!DOCTYPE html>
+<!-- 這份說了算：線上版的畫面和報酬計算邏輯。app.py 會把資料塞進下方 兩個百分號開頭的佔位字串。 -->
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>00735／00875／00935／00947／00981A vs 0050 還原累積報酬</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+  --bg:light-dark(#ffffff,#0e1116);--ink:light-dark(#111418,#e9ecef);
+  --color-fg:var(--ink);--color-fg-muted:light-dark(#5a6370,#9aa4b0);
+  --color-border-line:light-dark(#e3e6ea,#262c35);--color-panel:light-dark(#ffffff,#141920);
+  --cds-text-secondary:var(--color-fg-muted);--cds-chart-axis:light-dark(#9aa4b0,#4a525e);
+  --cds-chart-grid:light-dark(#eef0f3,#1e242c);--cds-chart-reference:light-dark(#5a6370,#9aa4b0);
+  --cds-surface-popover:var(--color-panel);--cds-border:var(--color-border-line);
+  --cds-shadow-popover:0 4px 16px rgb(0 0 0 / .12);--cds-radius:10px;
+  --cds-gap-sm:8px;--cds-gap-md:14px;--cds-gap-lg:22px;--cds-pad-lg:20px;
+  --cds-font-size-title:clamp(26px,4.5vw,42px);--cds-font-size-heading:20px;--cds-font-size-body:17px;--cds-font-size-caption:14px;
+  --cds-font-weight-medium:600;--font-anthropic-serif:Figtree,"Noto Sans TC",sans-serif;
+  --s1:light-dark(#111418,#e9ecef);--s2:#e6261f;--s3:light-dark(#d99a00,#ffb400);--s4:light-dark(#0a5cff,#4d8bff);--s5:#00a05a;--s6:light-dark(#9333c9,#c77dff)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Figtree,"Noto Sans TC",system-ui,sans-serif;overflow-x:clip}
+main{max-width:1240px;margin:0 auto;padding:28px 16px 48px}
+.cr-title{font-weight:800!important;line-height:1.1}
+.cr-take b{font-variant-numeric:tabular-nums}
+.cr-pbtn,.cr-leg{min-height:36px}
+.cr-wrap{display:flex;flex-direction:column;gap:var(--cds-gap-lg)}
+.cr-title{font-family:var(--font-anthropic-serif);font-weight:400;font-size:var(--cds-font-size-title);margin:0}
+.cr-sub{color:var(--color-fg-muted);margin:0}
+.cr-take{margin:0;font-size:var(--cds-font-size-body)}
+.cr-card{background:var(--color-panel);border:1px solid var(--color-border-line);border-radius:var(--cds-radius);padding:var(--cds-pad-lg);display:flex;flex-direction:column;gap:var(--cds-gap-md)}
+.cr-periods{display:flex;flex-wrap:wrap;gap:var(--cds-gap-sm);align-items:center}
+.cr-periods-label{color:var(--color-fg-muted);font-size:var(--cds-font-size-caption);margin-right:var(--cds-gap-sm)}
+.cr-pbtn{display:inline-flex;align-items:center;gap:6px;background:none;border:1px solid var(--color-border-line);border-radius:999px;padding:4px 12px;color:var(--color-fg);font:inherit;font-size:var(--cds-font-size-caption);cursor:pointer}
+.cr-pbtn::before{content:"";width:10px;height:10px;border-radius:50%;border:1.5px solid var(--color-fg-muted);box-sizing:border-box}
+.cr-pbtn[aria-pressed="true"]{border-color:var(--color-fg)}
+.cr-pbtn[aria-pressed="true"]::before{border:3px solid var(--color-fg)}
+.cr-pbtn:focus-visible,.cr-leg:focus-visible,.cr-copy:focus-visible{outline:2px solid var(--color-fg);outline-offset:2px}
+.cr-copy{margin-left:auto;min-height:36px;background:none;border:none;padding:4px 0;color:var(--color-fg-muted);font:inherit;font-size:var(--cds-font-size-caption);text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.cr-copy:hover{color:var(--color-fg)}
+.cr-legend{display:flex;flex-wrap:wrap;align-items:center;gap:var(--cds-gap-sm) var(--cds-gap-lg)}
+.cr-leg{display:inline-flex;align-items:center;gap:6px;background:none;border:none;padding:2px 0;color:var(--color-fg);font:inherit;font-size:var(--cds-font-size-caption);cursor:pointer}
+.cr-sw{width:16px;height:3px;border-radius:2px;display:inline-block}
+.cr-leg .cr-sw{width:14px;height:14px;border-radius:4px;border:2px solid var(--c);box-sizing:border-box;flex:none}
+.cr-leg[aria-pressed="true"] .cr-sw{background:var(--c)}
+.cr-leg[aria-pressed="false"] .cr-leg-name{color:var(--color-fg-muted)}
+.cr-legfrom{color:var(--color-fg-muted)}
+.cr-legval{font-variant-numeric:tabular-nums;color:var(--color-fg-muted)}
+.cr-chart{position:relative;min-height:320px}
+.cr-chart svg{display:block;width:100%;overflow:visible}
+.cr-chart .tick text{fill:var(--cds-text-secondary);font-size:var(--cds-font-size-caption)}
+.cr-chart .domain{stroke:var(--cds-chart-axis)}
+.cr-chart .tick line{stroke:var(--cds-chart-grid)}
+.cr-line{fill:none;stroke-width:2;transition:opacity .15s}
+.cr-line.is-on{stroke-width:3.5}
+.cr-dots{transition:opacity .15s}
+.cr-tip{position:absolute;pointer-events:none;background:var(--cds-surface-popover);border:1px solid var(--cds-border);box-shadow:var(--cds-shadow-popover);border-radius:var(--cds-radius);padding:8px 10px;font-size:var(--cds-font-size-caption);font-variant-numeric:tabular-nums;white-space:nowrap;z-index:2}
+.cr-tip-h{font-weight:var(--cds-font-weight-medium);margin-bottom:4px}
+.cr-tip-row{display:flex;gap:8px;align-items:center}
+.cr-tip-note{color:var(--cds-text-secondary)}
+.cr-msg{color:var(--color-fg-muted);padding:var(--cds-pad-lg) 0}
+.cr-h2{font-size:var(--cds-font-size-heading);font-weight:var(--cds-font-weight-medium);margin:0}
+.cr-tablewrap{overflow-x:auto}
+.cr-table{border-collapse:collapse;width:100%;font-size:var(--cds-font-size-caption);font-variant-numeric:tabular-nums}
+.cr-table th,.cr-table td{padding:6px 8px;border-bottom:1px solid var(--color-border-line);text-align:right;white-space:nowrap}
+.cr-table th:first-child,.cr-table td:first-child,.cr-table th:last-child,.cr-table td:last-child{text-align:left}
+.cr-table th{color:var(--color-fg-muted);font-weight:var(--cds-font-weight-medium)}
+.cr-notes{color:var(--color-fg-muted);font-size:var(--cds-font-size-caption)}
+.cr-notes summary{cursor:pointer;min-height:36px}
+.cr-notes ul{margin:var(--cds-gap-sm) 0 0;padding-left:1.2em}
+@media(prefers-reduced-motion:reduce){.cr-line,.cr-dots{transition:none}}
+</style>
+</head>
+<body>
+<main class="cr-wrap">
+  <header>
+    <h1 class="cr-title" id="title">00735／00875／00935／00947／00981A vs 0050 還原累積報酬</h1>
+    <p class="cr-sub">1／3／6 個月每個點是每日收盤價；今年、2 年、3 年、全部每個點是月底收盤價。配息在除息日再投入（還原除權息）。資料截止 <span id="asof">—</span>。<span id="stale" hidden>（暫時抓不到最新收盤，先顯示之前的資料。）</span></p>
+  </header>
+  <p class="cr-take" id="takeaway" data-draw="takeaway">—</p>
+
+  <section class="cr-card" id="trend">
+    <div class="cr-periods" role="group" aria-label="期間">
+      <span class="cr-periods-label">期間</span>
+      <button class="cr-pbtn" type="button" data-period="1M" aria-pressed="false">1 個月</button>
+      <button class="cr-pbtn" type="button" data-period="3M" aria-pressed="false">3 個月</button>
+      <button class="cr-pbtn" type="button" data-period="6M" aria-pressed="false">6 個月</button>
+      <button class="cr-pbtn" type="button" data-period="YTD" aria-pressed="false">今年</button>
+      <button class="cr-pbtn" type="button" data-period="2Y" aria-pressed="false">2 年</button>
+      <button class="cr-pbtn" type="button" data-period="3Y" aria-pressed="false">3 年</button>
+      <button class="cr-pbtn" type="button" data-period="L735" aria-pressed="false">00735 上市起</button>
+      <button class="cr-pbtn" type="button" data-period="L875" aria-pressed="false">00875 上市起</button>
+      <button class="cr-pbtn" type="button" data-period="L935" aria-pressed="false">00935 上市起</button>
+      <button class="cr-pbtn" type="button" data-period="L947" aria-pressed="false">00947 上市起</button>
+      <button class="cr-pbtn" type="button" data-period="L981A" aria-pressed="false">00981A 上市起</button>
+      <button class="cr-pbtn" type="button" data-period="ALL" aria-pressed="true">全部</button>
+      <button class="cr-copy" type="button" id="copy">複製這個畫面的連結</button>
+    </div>
+    <div class="cr-legend" id="legend" role="group" aria-label="顯示哪幾檔">
+      <span class="cr-periods-label">顯示哪幾檔（點一下開關）</span>
+      <button class="cr-leg" type="button" data-ticker="0050" aria-pressed="true"><span class="cr-sw"></span><span class="cr-leg-name">0050 元大台灣50</span> <span class="cr-legval" data-draw="legval" data-ticker="0050">—</span><span class="cr-legfrom" data-draw="legfrom" data-ticker="0050"></span></button>
+      <button class="cr-leg" type="button" data-ticker="00735" aria-pressed="true"><span class="cr-sw"></span><span class="cr-leg-name">00735 國泰臺韓科技</span> <span class="cr-legval" data-draw="legval" data-ticker="00735">—</span><span class="cr-legfrom" data-draw="legfrom" data-ticker="00735"></span></button>
+      <button class="cr-leg" type="button" data-ticker="00875" aria-pressed="true"><span class="cr-sw"></span><span class="cr-leg-name">00875 國泰網路資安</span> <span class="cr-legval" data-draw="legval" data-ticker="00875">—</span><span class="cr-legfrom" data-draw="legfrom" data-ticker="00875"></span></button>
+      <button class="cr-leg" type="button" data-ticker="00935" aria-pressed="true"><span class="cr-sw"></span><span class="cr-leg-name">00935 野村臺灣新科技50</span> <span class="cr-legval" data-draw="legval" data-ticker="00935">—</span><span class="cr-legfrom" data-draw="legfrom" data-ticker="00935"></span></button>
+      <button class="cr-leg" type="button" data-ticker="00947" aria-pressed="true"><span class="cr-sw"></span><span class="cr-leg-name">00947 台新臺灣IC設計</span> <span class="cr-legval" data-draw="legval" data-ticker="00947">—</span><span class="cr-legfrom" data-draw="legfrom" data-ticker="00947"></span></button>
+      <button class="cr-leg" type="button" data-ticker="00981A" aria-pressed="true"><span class="cr-sw"></span><span class="cr-leg-name">00981A 主動統一台股增長</span> <span class="cr-legval" data-draw="legval" data-ticker="00981A">—</span><span class="cr-legfrom" data-draw="legfrom" data-ticker="00981A"></span></button>
+    </div>
+    <div class="cr-chart" id="chart" data-draw="chart"><p class="cr-msg">走勢圖載入中…</p></div>
+  </section>
+
+  <section class="cr-card" id="prices">
+    <h2 class="cr-h2">收盤價明細（拿來對證交所）</h2>
+    <p class="cr-sub">跟著上面選的期間：1／3／6 個月列每日，其他列月底。收盤價是當天的原始收盤價，沒有還原；累積報酬才有含息。最新的一筆排最上面。</p>
+    <div class="cr-tablewrap">
+      <table class="cr-table">
+        <thead><tr>
+          <th>日期</th>
+          <th data-t="0050">0050 收盤</th><th data-t="0050">0050 累積</th>
+          <th data-t="00735">00735 收盤</th><th data-t="00735">00735 累積</th>
+          <th data-t="00875">00875 收盤</th><th data-t="00875">00875 累積</th>
+          <th data-t="00935">00935 收盤</th><th data-t="00935">00935 累積</th>
+          <th data-t="00947">00947 收盤</th><th data-t="00947">00947 累積</th>
+          <th data-t="00981A">00981A 收盤</th><th data-t="00981A">00981A 累積</th>
+          <th>當月除息／備註</th>
+        </tr></thead>
+        <tbody data-draw="tbody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <details class="cr-notes" id="notes">
+    <summary>算法與資料說明</summary>
+    <ul>
+      <li>累積報酬 = 這個月底的還原價 ÷ 期間起點的還原價 − 1。還原價把每次配息在除息當天再投入，不算手續費和稅。</li>
+      <li>期間起點：1 個月、3 個月、6 個月、2 年、3 年是往前數 N 個月的月底；今年是去年 12 月底；全部是每檔自己的成立日。</li>
+      <li>目前 2 年的起點是 <span data-from="2Y">—</span>，3 年的起點是 <span data-from="3Y">—</span>（隨最新資料月份自動往後移）。期間起點時還沒成立的 ETF，那條線從它成立日的發行價開始算。</li>
+      <li>「00735 上市起」「00875 上市起」「00935 上市起」「00947 上市起」「00981A 上市起」：線從那檔的上市日收盤價開始算（00735 是 2018-06-11 收 19.79，00875 是 2020-03-30 收 19.91，00935 是 2023-11-01 收 15.03，00947 是 2024-06-12 收 15.17，00981A 是 2025-05-27 收 9.89），之後接月底收盤。「全部」上方的摘要也用同樣的方法。</li>
+      <li>每個期間都能點圖例，選要顯示哪幾檔。起點比較晚的 ETF 預設不顯示（「全部」例外，六檔都顯示），點一下就能叫出來。它的線從自己的起點開始算 0%，所以不能直接和別條線比高低；上方摘要會改用它的上市日起，和 0050 同期比。</li>
+      <li>「全部」裡，0050 以外的五檔 ETF 從成立日的發行價開始算（00735、00875 是 20 元，00935、00947 是 15 元，00981A 是 10 元）。00875 的成立日是 2020-03-23，上市日是 2020-03-30。0050 從 00735 成立日 2018-05-29 開始算。所以 0050 那條線跟 00875、00935、00947、00981A 的起點不同；同期比較要看「今年」等期間，或看上方的摘要。</li>
+      <li>0050 在 2025-06-18 做了 1 拆 4。表裡 2025-05 以前的 0050 收盤價是分割前的價格，比現在的價格大約多 4 倍，這是正常的。累積報酬已經處理過分割。</li>
+      <li>月底資料的最後一個點是最新收盤日，不一定是月底。每天收盤後，資料來源更新了，重新整理網頁就會看到。</li>
+      <li>價格來源：FinMind 的證交所每日收盤價與除息紀錄，網頁會自動抓最新的。上線前的資料用證交所 STOCK_DAY、TWT49U、etfDiv 和投信公開說明書核對過。例外：00875 只核對了上市日、最新收盤、發行價、成立日和「收益不分配」；00981A 只核對了最新收盤和四次配息，成立日 2025-05-15 和發行價 10 元是對財經網站和募集新聞，沒有對到公開說明書。上線後自動更新的數字沒有再人工核對。</li>
+    </ul>
+  </details>
+</main>
+
+<script type="text/csv" id="csv-monthly">
+%%MONTHLY%%
+</script>
+<script type="text/csv" id="csv-daily">
+%%DAILY%%
+</script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.9.0/d3.min.js"></script>
+<script>
+// 取代 Data 類型的 dash 執行環境：資料從上面兩段內嵌 CSV 讀，calc 依需要算一次後快取。
+window.dash = (() => {
+  const raw = {
+    monthly: d3.csvParse(document.getElementById('csv-monthly').textContent.trim()),
+    daily: d3.csvParse(document.getElementById('csv-daily').textContent.trim()),
+  };
+  const calcs = {}, cache = {}, draws = {};
+  const get = (n) => {
+    if (n in raw) return raw[n];
+    if (!(n in cache)) cache[n] = calcs[n].fn(...calcs[n].inputs.map(get));
+    return cache[n];
+  };
+  return {
+    colors: ['var(--s1)', 'var(--s2)', 'var(--s3)', 'var(--s4)', 'var(--s5)', 'var(--s6)'],
+    raw,
+    calc(n, o) { calcs[n] = o; },
+    data(n) { try { return {status: 'ok', data: get(n)}; } catch (e) { console.error(e); return {status: 'error', data: []}; } },
+    onData(fn) { fn(); },
+    draw(n, fn) {
+      if (fn) { draws[n] = fn; return; }
+      document.querySelectorAll('[data-draw="' + n + '"]').forEach((el) => draws[n](el));
+    },
+  };
+})();
+</script>
+<script>
+window.CR = window.CR || {};
+CR.TICKERS = ['0050', '00735', '00875', '00935', '00947', '00981A'];
+CR.LABEL = {'1M': '近 1 個月', '3M': '近 3 個月', '6M': '近 6 個月', 'YTD': '今年以來', '2Y': '近 2 年', '3Y': '近 3 年', 'L735': '從 00735 上市日（2018-06-11）起', 'L875': '從 00875 上市日（2020-03-30）起', 'L935': '從 00935 上市日（2023-11-01）起', 'L947': '從 00947 上市日（2024-06-12）起', 'L981A': '從 00981A 上市日（2025-05-27）起', 'ALL': '成立以來'};
+CR.period = CR.period || 'ALL';
+CR.show = CR.show || {};   // 使用者自己改過的開關；沒改過的照預設
+CR.hover = null;
+CR.color = (t) => dash.colors[CR.TICKERS.indexOf(t) % dash.colors.length];
+CR.pct = (v) => (v >= 0 ? '+' : '') + v.toFixed(1) + '%';
+
+dash.calc('ret', {
+  inputs: ['monthly', 'daily'],
+  title: '各期間的累積報酬',
+  description: '每個期間以起點月底的還原價為基準，算之後每個點的累積報酬（%）。1／3／6 個月用每日收盤，其他用月底收盤。',
+  fn: (monthly, daily) => {
+    const PERIODS = [['1M', 1, true], ['3M', 3, true], ['6M', 6, true], ['YTD', null], ['2Y', 24], ['3Y', 36], ['L735', null, false, '2018-06-11'], ['L875', null, false, '2020-03-30'], ['L935', null, false, '2023-11-01'], ['L947', null, false, '2024-06-12'], ['L981A', null, false, '2025-05-27'], ['ALL', null]];
+    const TICKERS = ['0050', '00735', '00875', '00935', '00947', '00981A'];
+    const LISTED = {'00735': '2018-06-11', '00875': '2020-03-30', '00935': '2023-11-01', '00947': '2024-06-12', '00981A': '2025-05-27'};
+    const conv = (src) => src.map((r) => ({date: r.date, ticker: r.ticker, close: +r.close, div: +r.div, adj: +r.adj, note: (r.note || '').trim(), kind: (r.kind || '').trim()}));
+    const rows = conv(monthly), drows = conv(daily);
+    if (!rows.length) return [];
+    const last = rows.reduce((m, r) => (r.date > m ? r.date : m), '');
+    const ly = +last.slice(0, 4), lm = +last.slice(5, 7);
+    const ym = (y, m) => { while (m < 1) { m += 12; y -= 1; } return y + '-' + String(m).padStart(2, '0'); };
+    const out = [];
+    for (const [k, n, useDaily, fromDate] of PERIODS) {
+      const baseYm = n ? ym(ly, lm - n) : (k === 'YTD' ? (ly - 1) + '-12' : null);
+      const src = useDaily ? drows : rows;
+      for (const t of TICKERS) {
+        let s = src.filter((r) => r.ticker === t).sort((a, b) => (a.date < b.date ? -1 : 1));
+        if (fromDate) {
+          const start = LISTED[t] > fromDate ? LISTED[t] : fromDate;   // 比較晚上市的，從自己的上市日開始
+          s = s.filter((r) => (r.date === start && r.kind === 'listing') || (r.date > start && r.kind !== 'listing'));
+          if (!s.length || s[0].date !== start) continue;
+        } else {
+          s = s.filter((r) => r.kind !== 'listing');
+        }
+        let i0 = 0;
+        if (baseYm) { for (let i = 0; i < s.length; i++) if (s[i].date.slice(0, 7) <= baseYm) i0 = i; }
+        const base = s[i0].adj;
+        for (let i = i0; i < s.length; i++) {
+          const r = s[i];
+          out.push({period: k, ticker: t, date: r.date, close: r.close, div: r.div, note: r.note, cum: Math.round((r.adj / base - 1) * 1000) / 10});
+        }
+      }
+    }
+    return out;
+  },
+});
+
+dash.calc('summary', {
+  inputs: ['ret'],
+  title: '各期間起點到最新的累積報酬',
+  description: '每個期間、每一檔，從起點到最新收盤日的累積報酬（%）。',
+  fn: (ret) => {
+    const m = new Map();
+    for (const r of ret) {
+      const k = r.period + '|' + r.ticker;
+      const cur = m.get(k);
+      if (!cur) m.set(k, {period: r.period, ticker: r.ticker, from: r.date, to: r.date, cum: r.cum});
+      else if (r.date > cur.to) { cur.to = r.date; cur.cum = r.cum; }
+      else if (r.date < cur.from) cur.from = r.date;
+    }
+    return [...m.values()];
+  },
+});
+
+dash.calc('gap', {
+  inputs: ['summary'],
+  title: '各檔與 0050 的報酬差',
+  description: '同一起點下，各檔的累積報酬減去 0050 的累積報酬（百分點）。「全部」和起點比 0050 晚的，改用各自上市日起的同期比較。',
+  fn: (summary) => {
+    const get = (p, t) => summary.find((r) => r.period === p && r.ticker === t);
+    const out = [];
+    for (const p of [...new Set(summary.map((r) => r.period))]) {
+      for (const t of ['00735', '00875', '00935', '00947', '00981A']) {
+        const a0 = get(p, t), b0 = get(p, '0050');
+        if (!a0 || !b0) continue;
+        const basis = p === 'ALL' || a0.from !== b0.from ? {'00735': 'L735', '00875': 'L875', '00935': 'L935', '00947': 'L947', '00981A': 'L981A'}[t] : p;
+        const a = get(basis, t), b = get(basis, '0050');
+        out.push({period: p, ticker: t, basis, from: a.from, cum: a.cum, base: b.cum, gap: Math.round((a.cum - b.cum) * 10) / 10});
+      }
+    }
+    return out;
+  },
+});
+
+dash.calc('table', {
+  inputs: ['ret'],
+  title: '月底收盤價對照表',
+  description: '把每個期間的月底收盤價和累積報酬攤成一列一個日期，方便和證交所核對。',
+  fn: (ret) => {
+    const m = new Map();
+    for (const r of ret) {
+      const k = r.period + '|' + r.date;
+      if (!m.has(k)) m.set(k, {period: r.period, date: r.date, memo: []});
+      const row = m.get(k);
+      row['c' + r.ticker] = r.close;
+      row['r' + r.ticker] = r.cum;
+      if (r.div > 0) row.memo.push(r.ticker + ' 配 ' + r.div);
+      if (r.note) row.memo.push(r.ticker + ' ' + r.note);
+    }
+    return [...m.values()].map((r) => ({...r, memo: r.memo.join('；')}));
+  },
+});
+
+// 哪幾檔要顯示：起點比 0050 晚的預設關（「全部」例外），使用者點過圖例就照使用者的
+CR.row = (t) => { const s = dash.data('summary'); return s.status === 'ok' ? s.data.find((r) => r.period === CR.period && r.ticker === t) : null; };
+CR.late = (t) => { const a = CR.row(t), b = CR.row('0050'); return !!(a && b && a.from > b.from); };
+CR.byDefault = (t) => CR.period === 'ALL' || !CR.late(t);
+CR.isOn = (t) => (t in CR.show ? CR.show[t] : CR.byDefault(t));
+CR.sync = () => {
+  document.querySelectorAll('.cr-leg').forEach((b) => b.setAttribute('aria-pressed', CR.isOn(b.dataset.ticker) ? 'true' : 'false'));
+  document.querySelectorAll('.cr-table th[data-t]').forEach((th) => { th.hidden = !CR.isOn(th.dataset.t); });
+};
+CR.redraw = () => { CR.sync(); ['takeaway', 'legval', 'legfrom', 'chart', 'tbody'].forEach((n) => dash.draw(n)); };
+dash.onData(CR.sync);
+
+dash.draw('takeaway', (el) => {
+  const s = dash.data('summary');
+  if (s.status !== 'ok' || !s.data.length) { el.textContent = '—'; return; }
+  const on = s.data.filter((r) => r.period === CR.period && CR.isOn(r.ticker)).sort((a, b) => b.cum - a.cum);
+  if (!on.length) { el.textContent = '沒有勾選任何一檔。點下面的圖例就能顯示。'; return; }
+  const g = dash.data('gap');
+  const gaps = g.status === 'ok' ? g.data.filter((r) => r.period === CR.period && CR.isOn(r.ticker)) : [];
+  const mkG = (r, field, text) => {
+    const b = document.createElement('b');
+    b.textContent = text;
+    b.dataset.source = 'gap'; b.dataset.field = field;
+    b.dataset.where = 'period=' + r.period + '&ticker=' + r.ticker;
+    return b;
+  };
+  const gapWord = (r) => [r.gap >= 0 ? '多 ' : '少 ', mkG(r, 'gap', Math.abs(r.gap).toFixed(1)), ' 個百分點'];
+  const own = (list) => list.flatMap((r, i) => [(i ? '；' : '') + r.ticker + '（' + r.from + ' 起）是 ', mkG(r, 'cum', CR.pct(r.cum)), '，同期 0050 是 ', mkG(r, 'base', CR.pct(r.base)), '，', ...gapWord(r)]);
+  if (CR.period === 'ALL') {
+    el.replaceChildren('成立以來每檔起點不同，不能直接比。', ...(gaps.length ? ['改從上市日起同期比：', ...own(gaps), '。'] : []));
+    return;
+  }
+  const mk = (r) => {
+    const b = document.createElement('b');
+    b.textContent = CR.pct(r.cum);
+    b.dataset.source = 'summary'; b.dataset.field = 'cum';
+    b.dataset.where = 'period=' + r.period + '&ticker=' + r.ticker;
+    return b;
+  };
+  const base = CR.row('0050');
+  const rows = on.filter((r) => !CR.late(r.ticker));   // 起點相同、可以直接比的
+  const others = rows.filter((r) => r.ticker !== '0050');
+  const parts = [CR.LABEL[CR.period] + '，'];
+  if (rows.length) {
+    const top = rows[0];
+    parts.push(top.ticker + (rows.length > 1 ? ' 漲最多，累積 ' : ' 累積 '), mk(top), '。');
+    if (top.ticker !== '0050' && base) parts.push('0050 同一段是 ', mk(base), '。');
+    const loser = base ? others.filter((r) => r.cum < base.cum).map((r) => r.ticker) : [];
+    if (loser.length) parts.push('輸給 0050 的有：' + loser.join('、') + '。');
+    else if (base && others.length > 1) parts.push('其他幾檔都贏 0050。');
+  }
+  const same = gaps.filter((r) => r.basis === r.period), later = gaps.filter((r) => r.basis !== r.period);
+  same.forEach((r, i) => parts.push((i ? '，' : '') + r.ticker + ' 比 0050 ', ...gapWord(r)));
+  if (same.length) parts.push('。');
+  if (later.length) parts.push('起點較晚的，改從上市日起同期比：', ...own(later), '。');
+  el.replaceChildren(...parts);
+});
+
+dash.draw('legval', (el) => {
+  const s = dash.data('summary');
+  const t = el.dataset.ticker;
+  const r = s.status === 'ok' ? s.data.find((x) => x.period === CR.period && x.ticker === t) : null;
+  el.dataset.where = 'period=' + CR.period + '&ticker=' + t;
+  el.textContent = r ? CR.pct(r.cum) : '—';
+});
+
+dash.draw('legfrom', (el) => {
+  const t = el.dataset.ticker, r = CR.row(t);
+  el.textContent = r && CR.late(t) ? '（' + r.from + ' 起）' : '';
+});
+
+CR.apply = () => {
+  const active = new Set(CR.hover && CR.isOn(CR.hover) ? [CR.hover] : []);
+  document.querySelectorAll('.cr-chart [data-ticker]').forEach((g) => {
+    const on = active.has(g.dataset.ticker);
+    g.style.opacity = active.size && !on ? '0.2' : '1';
+    if (g.classList.contains('cr-line')) g.classList.toggle('is-on', on);
+  });
+};
+
+dash.draw('chart', (el) => {
+  const r = dash.data('ret');
+  if (r.status === 'loading') { el.replaceChildren(); return; }
+  el.classList.remove('dash-skeleton');
+  if (r.status !== 'ok') {
+    const p = document.createElement('p'); p.className = 'cr-msg';
+    p.textContent = r.status === 'error' ? '走勢圖的資料載入失敗。' : '—';
+    el.replaceChildren(p); return;
+  }
+  const parse = d3.utcParse('%Y-%m-%d');
+  const rows = r.data.filter((d) => d.period === CR.period && CR.isOn(d.ticker)).map((d) => ({...d, t: parse(d.date)}));
+  el.replaceChildren();
+  if (!rows.length) { const p = document.createElement('p'); p.className = 'cr-msg'; p.textContent = '沒有可以顯示的線。點上面的圖例選一檔。'; el.append(p); return; }
+  const W = el.clientWidth || 600;
+  const H = Math.max(280, Math.min(440, Math.round(W * 0.55)));
+  const svg = d3.select(el).append('svg').attr('height', H).attr('viewBox', `0 0 ${W} ${H}`)
+    .attr('role', 'img').attr('aria-label', CR.LABEL[CR.period] + '，' + CR.TICKERS.filter(CR.isOn).join('、') + ' 的累積報酬走勢');
+  const ext = d3.extent(rows, (d) => d.cum);
+  const y = d3.scaleLinear().domain([Math.min(0, ext[0]), Math.max(0, ext[1])]).nice().range([H - 28, 10]);
+  const yAxis = svg.append('g').call(d3.axisLeft(y).ticks(Math.max(3, Math.floor(H / 60))).tickFormat((v) => v + '%'));
+  let left = 0; yAxis.selectAll('text').each(function () { left = Math.max(left, this.getComputedTextLength()); });
+  left = Math.ceil(left) + 14;
+  const dates = [...new Set(rows.map((d) => d.date))].sort().map(parse);
+  const x = d3.scaleUtc().domain(d3.extent(dates)).range([left, W - 24]);
+  yAxis.attr('transform', `translate(${left},0)`).call((g) => g.select('.domain').remove())
+    .call((g) => g.selectAll('.tick line').attr('x2', W - 24 - left));
+  const spanDays = (dates[dates.length - 1] - dates[0]) / 864e5;
+  const xa = dates.length <= 8
+    ? d3.axisBottom(x).tickValues(dates).tickFormat(d3.utcFormat('%y/%m/%d'))
+    : d3.axisBottom(x).ticks(Math.max(2, Math.floor((W - left) / 80))).tickFormat(d3.utcFormat(spanDays < 200 ? '%m/%d' : '%y/%m'));
+  svg.append('g').attr('transform', `translate(0,${H - 28})`).call(xa.tickSizeOuter(0));
+  svg.append('line').attr('x1', left).attr('x2', W - 24).attr('y1', y(0)).attr('y2', y(0))
+    .style('stroke', 'var(--cds-chart-reference)').attr('stroke-dasharray', '4 3');
+  const line = d3.line().x((d) => x(d.t)).y((d) => y(d.cum));
+  const byT = d3.group(rows, (d) => d.ticker);
+  const rDot = dates.length > 60 ? 1.8 : 3;
+  for (const t of CR.TICKERS) {
+    const s = byT.get(t); if (!s) continue;
+    svg.append('path').datum(s).attr('class', 'cr-line').attr('data-ticker', t).attr('d', line).style('stroke', CR.color(t));
+    svg.append('g').attr('class', 'cr-dots').attr('data-ticker', t).selectAll('circle').data(s).join('circle')
+      .attr('cx', (d) => x(d.t)).attr('cy', (d) => y(d.cum)).attr('r', rDot).style('fill', CR.color(t));
+  }
+  const guide = svg.append('line').attr('y1', 10).attr('y2', H - 28).style('stroke', 'var(--cds-chart-axis)').style('display', 'none');
+  const tip = d3.select(el).append('div').attr('class', 'cr-tip').style('display', 'none');
+  const byDate = d3.group(rows, (d) => d.date);
+  const fmtD = d3.utcFormat('%Y-%m-%d');
+  svg.append('rect').attr('x', left).attr('y', 0).attr('width', W - 24 - left).attr('height', H - 28)
+    .style('fill', 'transparent').style('touch-action', 'pan-y')
+    .on('pointermove', (ev) => {
+      const [mx] = d3.pointer(ev);
+      const t0 = x.invert(mx);
+      const i = d3.bisectCenter(dates, t0);
+      const dt = dates[i], key = fmtD(dt);
+      guide.style('display', null).attr('x1', x(dt)).attr('x2', x(dt));
+      const items = (byDate.get(key) || []).slice().sort((a, b) => CR.TICKERS.indexOf(a.ticker) - CR.TICKERS.indexOf(b.ticker));
+      tip.selectAll('*').remove();
+      tip.append('div').attr('class', 'cr-tip-h').text(key);
+      for (const d of items) {
+        const row = tip.append('div').attr('class', 'cr-tip-row');
+        row.append('span').attr('class', 'cr-sw').style('background', CR.color(d.ticker));
+        row.append('span').text(`${d.ticker}　收盤 ${d.close.toFixed(2)}　累積 ${CR.pct(d.cum)}`);
+        const extra = [d.div > 0 ? `當月配 ${d.div}` : '', d.note].filter(Boolean).join('，');
+        if (extra) row.append('span').attr('class', 'cr-tip-note').text(extra);
+      }
+      tip.style('display', null);
+      const tw = tip.node().offsetWidth, px = x(dt);
+      tip.style('left', Math.max(0, Math.min(W - tw, px + 12 > W - tw ? px - tw - 12 : px + 12)) + 'px').style('top', '8px');
+    })
+    .on('pointerleave', () => { guide.style('display', 'none'); tip.style('display', 'none'); });
+  CR.apply();
+});
+
+dash.draw('tbody', (el) => {
+  const s = dash.data('table');
+  if (s.status !== 'ok') { el.replaceChildren(); return; }
+  const on = CR.TICKERS.filter(CR.isOn);
+  const rows = s.data.filter((r) => r.period === CR.period && on.some((t) => r['c' + t] != null)).sort((a, b) => (a.date < b.date ? 1 : -1));
+  const f2 = (v) => (v == null ? '' : (+v).toFixed(2));
+  const fp = (v) => (v == null ? '' : CR.pct(+v));
+  el.replaceChildren(...rows.map((r) => {
+    const tr = document.createElement('tr');
+    tr.dataset.key = r.period + ',' + r.date;
+    const add = (text, hide) => { const td = document.createElement('td'); td.textContent = text; td.hidden = !!hide; tr.append(td); };
+    add(r.date);
+    for (const t of CR.TICKERS) { add(f2(r['c' + t]), !on.includes(t)); add(fp(r['r' + t]), !on.includes(t)); }
+    add(r.memo.split('；').filter((m) => on.includes(m.split(' ')[0])).join('；'));
+    return tr;
+  }));
+});
+
+document.querySelectorAll('.cr-leg').forEach((b) => {
+  const t = b.dataset.ticker;
+  b.querySelectorAll('.cr-sw').forEach((sw) => { sw.style.setProperty('--c', CR.color(t)); });
+  b.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') { CR.hover = t; CR.apply(); } });
+  b.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') { CR.hover = null; CR.apply(); } });
+  b.addEventListener('focus', () => { if (b.matches(':focus-visible')) { CR.hover = t; CR.apply(); } });
+  b.addEventListener('blur', () => { CR.hover = null; CR.apply(); });
+  b.addEventListener('click', () => {
+    const want = !CR.isOn(t);
+    if (want === CR.byDefault(t)) delete CR.show[t]; else CR.show[t] = want;
+    CR.redraw();
+  });
+});
+
+document.querySelectorAll('.cr-pbtn').forEach((b) => {
+  b.setAttribute('aria-pressed', b.dataset.period === CR.period ? 'true' : 'false');
+  b.addEventListener('click', () => {
+    CR.period = b.dataset.period;
+    document.querySelectorAll('.cr-pbtn').forEach((o) => o.setAttribute('aria-pressed', o === b ? 'true' : 'false'));
+    CR.redraw();
+  });
+});
+</script>
+<script>
+{
+  const last = dash.raw.monthly.reduce((m, r) => (r.date > m ? r.date : m), '');
+  document.getElementById('asof').textContent = last;
+  // 網址帶的畫面設定（?p=期間&show=代號,代號）
+  const view = %%VIEW%%;
+  document.getElementById('stale').hidden = view.fresh;
+  if (view.p in CR.LABEL) CR.period = view.p;
+  const want = (view.show || '').split(',').filter((t) => CR.TICKERS.includes(t));
+  if (want.length) {
+    for (const t of CR.TICKERS) if (want.includes(t) !== CR.byDefault(t)) CR.show[t] = want.includes(t);
+  }
+  document.querySelectorAll('.cr-pbtn').forEach((b) => b.setAttribute('aria-pressed', b.dataset.period === CR.period ? 'true' : 'false'));
+  document.querySelectorAll('[data-from]').forEach((el) => { el.textContent = dash.data('summary').data.find((r) => r.period === el.dataset.from && r.ticker === '0050').from; });
+  document.getElementById('copy').addEventListener('click', async (e) => {
+    const btn = e.currentTarget;
+    let loc; try { loc = window.top.location; loc.origin; } catch { loc = window.parent.location; }
+    const url = loc.origin + loc.pathname + '?p=' + CR.period + '&show=' + CR.TICKERS.filter(CR.isOn).join(',');
+    try {
+      await navigator.clipboard.writeText(url);
+      btn.textContent = '已複製，貼給對方就好';
+      setTimeout(() => { btn.textContent = '複製這個畫面的連結'; }, 2000);
+    } catch { window.prompt('複製這個連結：', url); }
+  });
+  CR.redraw();
+  const chartEl = document.getElementById('chart');
+  let w0 = chartEl.clientWidth;
+  const ro = new ResizeObserver(() => { const w = chartEl.clientWidth; if (w !== w0) { w0 = w; dash.draw('chart'); } });
+  ro.observe(chartEl);
+}
+</script>
+</body>
+</html>

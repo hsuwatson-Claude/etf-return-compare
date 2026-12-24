@@ -1,0 +1,3 @@
+# 不送使用統計給 Streamlit；其他用預設值（淺色深色跟著看的人的裝置走）
+[browser]
+gatherUsageStats = false
